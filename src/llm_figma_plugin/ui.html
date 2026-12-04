@@ -19,10 +19,34 @@
         display: flex;
         align-items: center;
         gap: 8px;
-        height: 100%;
+        height: 36px;
         padding: 0 6px 0 10px;
         box-sizing: border-box;
       }
+      /* Fork: stepper row, shown while a node list is loaded (set_stepper) */
+      .step {
+        display: flex;
+        align-items: center;
+        gap: 2px;
+        height: 28px;
+        padding: 0 6px 0 4px;
+        box-sizing: border-box;
+        border-top: 1px solid var(--figma-color-border, #333);
+      }
+      .step[hidden] { display: none; }
+      #step-label {
+        flex: 1;
+        min-width: 0;
+        padding: 4px;
+        border-radius: 4px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        cursor: pointer;
+      }
+      #step-label:hover { background: var(--figma-color-bg-hover, #333); }
+      #step-label .count { color: var(--figma-color-text-secondary, #aaa); }
+      #step-label.missing { color: var(--figma-color-text-danger, #ff6b6b); }
       .dot {
         flex: none;
         width: 8px;
@@ -68,6 +92,12 @@
       <span id="connection-status">Waiting for AI…</span>
       <button id="btn-connect">Disconnect</button>
       <div id="progress-bar"></div>
+    </div>
+    <div class="step" id="step" hidden>
+      <button id="step-prev" title="Previous">◀</button>
+      <span id="step-label" title="Zoom to this layer again"></span>
+      <button id="step-next" title="Next">▶</button>
+      <button id="step-close" title="Clear the list">✕</button>
     </div>
 
     <script>
@@ -241,6 +271,28 @@
         }
       });
 
+      // Fork: stepper buttons talk to the plugin code
+      const stepRow = document.getElementById("step");
+      const stepLabel = document.getElementById("step-label");
+      const toPlugin = (pluginMessage) => parent.postMessage({ pluginMessage }, "*");
+      document.getElementById("step-prev").onclick = () => toPlugin({ type: "stepper-step", delta: -1 });
+      document.getElementById("step-next").onclick = () => toPlugin({ type: "stepper-step", delta: 1 });
+      document.getElementById("step-close").onclick = () => toPlugin({ type: "stepper-clear" });
+      stepLabel.onclick = () => toPlugin({ type: "stepper-refocus" });
+
+      function renderStepper(m) {
+        stepRow.hidden = !m.count;
+        if (!m.count) return;
+        const name = m.missing ? "not found" : m.name;
+        stepLabel.className = m.missing ? "missing" : "";
+        stepLabel.textContent = "";
+        const count = document.createElement("span");
+        count.className = "count";
+        count.textContent = `${m.index + 1}/${m.count} `;
+        stepLabel.append(count, name + (m.note ? ` · ${m.note}` : ""));
+        stepLabel.title = `${name}${m.note ? " · " + m.note : ""} (click to zoom again)`;
+      }
+
       // Ask the plugin code for its build version once the UI is listening
       parent.postMessage({ pluginMessage: { type: "get-version" } }, "*");
 
@@ -257,6 +309,9 @@
             break;
           case "command-error":
             sendErrorResponse(message.id, message.error);
+            break;
+          case "stepper":
+            renderStepper(message);
             break;
           case "command_progress":
             updateProgressUI(message);

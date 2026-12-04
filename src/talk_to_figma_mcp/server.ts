@@ -2670,7 +2670,8 @@ type FigmaCommand =
   | "bind_variable"
   | "get_bound_variables"
   | "delete_style"
-  | "execute_code";
+  | "execute_code"
+  | "set_stepper";
 
 type CommandParams = {
   get_document_info: Record<string, never>;
@@ -3504,6 +3505,23 @@ pluginTool(
     "changing text or its font. Changes apply immediately.",
   {
     code: z.string().describe("Body of an async function, e.g. const e = figma.createEllipse(); e.resize(80, 80); return e;"),
+  }
+);
+
+pluginTool(
+  "set_stepper",
+  "Load a list of nodes into the plugin panel's stepper: the user steps through them with ◀ ▶ (each selects " +
+    "the node and zooms to it, switching page if needed) and closes it with ✕. Focuses the first node. " +
+    "Use it whenever you give the user several node IDs to look at. An empty list clears the stepper.",
+  {
+    items: z
+      .array(
+        z.object({
+          nodeId: z.string().describe("Node id, e.g. 1379:10036"),
+          note: z.string().optional().describe("Short note shown after the layer name, e.g. why it is listed"),
+        })
+      )
+      .describe("Nodes in the order to step through"),
   }
 );
 

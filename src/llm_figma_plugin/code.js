@@ -55,7 +55,7 @@ async function sendProgressUpdate(
 }
 
 // Fork build version: bump on every change to this plugin (shown in the UI header)
-const PLUGIN_VERSION = "0.3.5-prem.7";
+const PLUGIN_VERSION = "0.3.5-prem.8";
 
 // Show UI
 // Fork: a one-line status strip; themeColors gives the UI Figma's --figma-color-* variables
@@ -76,6 +76,15 @@ figma.ui.onmessage = async (msg) => {
       break;
     case "get-version":
       figma.ui.postMessage({ type: "plugin-version", version: PLUGIN_VERSION });
+      break;
+    case "stepper-step":
+      await stepperGo(stepper.index + msg.delta);
+      break;
+    case "stepper-refocus":
+      await stepperGo(stepper.index);
+      break;
+    case "stepper-clear":
+      stepperClear();
       break;
     case "execute-command":
       // Execute commands received from UI (which gets them from WebSocket)
@@ -238,6 +247,8 @@ async function handleCommand(command, params) {
       return await createConnections(params);
     case "set_focus":
       return await setFocus(params);
+    case "set_stepper":
+      return await setStepper(params);
     case "set_selections":
       return await setSelections(params);
     case "set_image_fill":
@@ -4289,11 +4300,7 @@ async function setFocus(params) {
     throw new Error(`Node with ID ${params.nodeId} not found`);
   }
 
-  // Set selection to the node
-  figma.currentPage.selection = [node];
-  
-  // Scroll and zoom to show the node in viewport
-  figma.viewport.scrollAndZoomIntoView([node]);
+  await focusNode(node);
 
   return {
     success: true,
@@ -4301,6 +4308,75 @@ async function setFocus(params) {
     id: node.id,
     message: `Focused on node "${node.name}"`
   };
+}
+
+// Fork: select a node and zoom to it, switching to its page first
+// (selecting a node on another page throws "selection of a page can only include nodes in that page")
+async function focusNode(node) {
+  let page = node;
+  while (page && page.type !== "PAGE") page = page.parent;
+  if (page && page !== figma.currentPage) await figma.setCurrentPageAsync(page);
+  figma.currentPage.selection = [node];
+  figma.viewport.scrollAndZoomIntoView([node]);
+}
+
+// Fork: stepper — a list of nodes the user steps through from the panel
+const stepper = { items: [], index: 0 };
+const STRIP_HEIGHT = 36;
+const STEPPER_HEIGHT = 64;
+
+function postStepper() {
+  const item = stepper.items[stepper.index];
+  figma.ui.postMessage({
+    type: "stepper",
+    count: stepper.items.length,
+    index: stepper.index,
+    name: item ? item.name : "",
+    note: item ? item.note : "",
+    missing: item ? item.missing : false,
+  });
+}
+
+async function stepperGo(index) {
+  if (!stepper.items.length) return;
+  const n = stepper.items.length;
+  stepper.index = ((index % n) + n) % n;
+  const item = stepper.items[stepper.index];
+  const node = await figma.getNodeByIdAsync(item.nodeId);
+  item.missing = !node;
+  if (node) {
+    item.name = node.name;
+    await focusNode(node);
+  }
+  postStepper();
+}
+
+function stepperClear() {
+  stepper.items = [];
+  stepper.index = 0;
+  figma.ui.resize(220, STRIP_HEIGHT);
+  postStepper();
+}
+
+async function setStepper(params) {
+  const items = (params && params.items) || [];
+  if (!items.length) {
+    stepperClear();
+    return { success: true, count: 0 };
+  }
+  stepper.items = items.map((it) => ({ nodeId: it.nodeId, note: it.note || "", name: it.nodeId, missing: false }));
+  const missing = [];
+  for (const item of stepper.items) {
+    const node = await figma.getNodeByIdAsync(item.nodeId);
+    if (node) item.name = node.name;
+    else {
+      item.missing = true;
+      missing.push(item.nodeId);
+    }
+  }
+  figma.ui.resize(220, STEPPER_HEIGHT);
+  await stepperGo(0);
+  return { success: true, count: stepper.items.length, missing };
 }
 
 // Set selection to multiple nodes

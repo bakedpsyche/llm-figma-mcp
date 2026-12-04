@@ -43,13 +43,14 @@ Runs inside Figma. `code.js` is the plugin main thread handling 30+ commands via
 - **Reconnection**: the plugin retries every 2 seconds while its panel is open; the MCP server connects on the next Figma command.
 - **One plugin at a time**: Figma closes this plugin whenever another plugin runs, which drops the bridge; that's Figma's rule, not fixable in code. Relaunch with Run last plugin (Option+Cmd+P); the server waits up to 20 s (`PLUGIN_WAIT_MS` in `server.ts`) for it to reconnect.
 - **Panel**: a 220×36 status strip (dot, status, Connect/Disconnect, 2 px progress bar) using Figma theme colours; hover it for the build version. Port is fixed at 3055 in `ui.html`.
+- **Stepper**: `set_stepper` loads a list of nodes (each with an optional note) into a second panel row, `◀ 2/6 · name · note ▶ ✕` (panel grows to 220×64). ◀ ▶ select and zoom to each node, switching page if needed (`focusNode()` in `code.js`, which `set_focus` also uses); clicking the label zooms again; ✕ or an empty list clears it. The list lives in the plugin, so it is lost when the plugin closes.
 - **Zod validation**: All tool parameters are validated with Zod schemas.
 
 ## Fork: Local Additions
 
 This checkout is the fork `bakedpsyche/llm-figma-mcp`. `origin` is the fork (push here); `upstream` is `grab/cursor-talk-to-figma-mcp`, fetch only (its push URL is disabled on purpose). Pull upstream updates with `git fetch upstream && git merge upstream/main`, then push to `origin`. Never push to upstream.
 
-Plugin commands added in `code.js` (Plugin API, no plan limits): `get_plugin_version`, `get_variables`, `create_variable`, `set_variable_value`, `set_variable_scopes`, `delete_variable`, `bind_variable`, `get_bound_variables`, `delete_style`, `execute_code`. Variables are found by id or by name (pass `collection` when a name exists in several); colour values are hex, and `{"alias": "<variable>"}` makes an alias. Each is also an MCP tool (registered through `pluginTool()` in `server.ts`, returning the plugin's JSON). Without the MCP server, send them with the relay client:
+Plugin commands added in `code.js` (Plugin API, no plan limits): `get_plugin_version`, `get_variables`, `create_variable`, `set_variable_value`, `set_variable_scopes`, `delete_variable`, `bind_variable`, `get_bound_variables`, `delete_style`, `execute_code`, `set_stepper`. Variables are found by id or by name (pass `collection` when a name exists in several); colour values are hex, and `{"alias": "<variable>"}` makes an alias. Each is also an MCP tool (registered through `pluginTool()` in `server.ts`, returning the plugin's JSON). Without the MCP server, send them with the relay client:
 
 ```bash
 bun scripts/figma.ts get_variables '{"collection":"Website (DesignPrem)"}'
